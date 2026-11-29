@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مغامرة البورصة</title>
+<style>
+:root{--bg:#0f3d3e;--bg2:#0a2c2d;--card:#fffdf6;--ink:#1d2b2b;--gold:#ffc83d;--ok:#2fbf71;--no:#e5484d;--mid:#2b6f70}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;background:linear-gradient(180deg,var(--bg),var(--bg2));color:var(--ink);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#wrap{max-width:760px;margin:0 auto;padding:12px}
+.top{display:flex;align-items:center;gap:8px;color:#fff;margin-bottom:10px}
+.top .sc{flex:1;font-weight:700;font-size:1.1rem}
+.ib{border:0;background:var(--mid);color:#fff;border-radius:12px;width:46px;height:46px;font-size:1.4rem;cursor:pointer}
+.ib:active{transform:scale(.92)}
+h1{color:var(--gold);text-align:center;margin:6px 0 2px;font-size:2rem}
+.sub{color:#cfe;text-align:center;margin:0 0 14px}
+h2{color:#fff;text-align:center;margin:6px 0}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lv{background:var(--card);border:0;border-radius:18px;padding:16px 8px;cursor:pointer;font:inherit;font-weight:700;color:var(--ink);box-shadow:0 5px 0 #c9b98a}
+.lv:active{transform:translateY(4px);box-shadow:0 1px 0 #c9b98a}
+.lv .e{display:block;font-size:2.8rem}
+.lv small{display:block;font-weight:400;color:#556;margin-top:4px}
+.lv.done{outline:4px solid var(--ok)}
+.card{background:var(--card);border-radius:18px;padding:16px;margin:10px 0}
+.q{font-size:1.35rem;font-weight:700;line-height:1.7;text-align:center}
+.prog{color:var(--gold);text-align:center;font-weight:700}
+.opts{display:grid;gap:10px;margin-top:10px}
+.opts.two{grid-template-columns:1fr 1fr}
+.o{border:3px solid #d9cfae;background:#fff;border-radius:14px;padding:14px;font:inherit;font-size:1.15rem;cursor:pointer;color:var(--ink)}
+.o:active{transform:scale(.97)}
+.o.good{background:var(--ok);border-color:var(--ok);color:#fff}
+.o.bad{background:var(--no);border-color:var(--no);color:#fff}
+.fb{min-height:28px;margin-top:10px;font-weight:700;text-align:center;color:#fff}
+.nx{display:block;margin:10px auto 0;background:var(--gold);border:0;border-radius:14px;padding:12px 28px;font:inherit;font-size:1.2rem;font-weight:700;cursor:pointer;color:#3a2a00}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cols .o{font-size:1rem;padding:12px 8px;min-height:64px}
+.o.sel{border-color:var(--gold);background:#fff3c4}
+.o.gone{background:var(--ok);border-color:var(--ok);color:#fff;pointer-events:none;opacity:.75}
+.big{font-size:4rem;text-align:center}
+.stars{font-size:2.4rem;text-align:center;letter-spacing:6px}
+.say{display:block;margin:0 auto 6px}
+@media(max-width:420px){.q{font-size:1.15rem}.lv .e{font-size:2.2rem}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="top">
+    <button class="ib" id="home" title="الرئيسية">🏠</button>
+    <div class="sc" id="sc">⭐ 0</div>
+    <button class="ib" id="mute" title="الصوت">🔊</button>
+  </div>
+  <div id="app"></div>
+</div>
+<script>
+/* ===== الصوت (بدون ملفات خارجية - يعمل أوفلاين) ===== */
+let AC, muted = false, score = 0, finished = {};
+const NOTES = [262,294,330,349,392,440,494,523];
+function ac(){ if(!AC) AC = new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); return AC; }
+function tone(f,d=.18,type='triangle',delay=0){
+  if(muted) return;
+  try{
+    const a=ac(), o=a.createOscillator(), g=a.createGain(), t=a.currentTime+delay;
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(.22,t); g.gain.exponentialRampToValueAtTime(.001,t+d);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+d);
+  }catch(e){}
+}
+const okS = () => [523,659,784].forEach((f,i)=>tone(f,.16,'triangle',i*.09));
+const badS = () => { tone(210,.3,'sawtooth'); tone(150,.35,'sawtooth',.15); };
+const winS = () => [523,659,784,1047,784,1047].forEach((f,i)=>tone(f,.2,'triangle',i*.12));
+function say(t){
+  if(muted || !window.speechSynthesis) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='ar-EG'; u.rate=.9; speechSynthesis.speak(u); }catch(e){}
+}
+function tap(i,t){ tone(NOTES[i%8],.18); if(t) say(t); }
+
+/* ===== أدوات ===== */
+const app = document.getElementById('app');
+const shuf = a => [...a].sort(()=>Math.random()-.5);
+function setScore(){ document.getElementById('sc').textContent = '⭐ ' + score; }
+function show(html){ app.innerHTML = html; setScore(); window.scrollTo(0,0); }
+document.getElementById('mute').onclick = e => {
+  muted = !muted; e.target.textContent = muted ? '🔇' : '🔊';
+  if(muted && window.speechSynthesis) speechSynthesis.cancel(); else tone(660);
+};
+document.getElementById('home').onclick = () => { tone(392); menu(); };
+
+/* ===== البيانات ===== */
+const PAIRS = [
+  ['🎨','الملكية الفكرية','حماية أي شيء جديد ومبتكر تقوم به بنفسك'],
+  ['🎵','حقوق الطبع والنشر','حماية الأعمال الفنية والأدبية مثل الأغاني والكتب'],
+  ['🔓','المشاع الإبداعي','أعمال منح مبتكرها الإذن بمشاركتها'],
+  ['🏛️','البورصة','سوق كبير لبيع وشراء أسهم الشركات'],
+  ['🍫','السهم','جزء صغير من ملكية الشركة'],
+  ['📱','التداول الإلكتروني','بيع وشراء الأسهم عبر الإنترنت باستخدام تطبيقات خاصة']
+];
+const QUIZ = [
+  {q:'ما التعريف الصحيح لحقوق الطبع والنشر؟',o:['اسم آخر للبورصة','طريقة لشراء وبيع الأسهم','حماية الأجهزة من الفيروسات','حماية الأعمال الفنية والأدبية مثل الأغاني والكتب'],a:3},
+  {q:'ماذا يعني «السهم» في البورصة؟',o:['جزء صغير من ملكية الشركة','مقدم سيارة','نوع من الألعاب الإلكترونية','مبلغ تحصل عليه كهدية'],a:0},
+  {q:'تعتبر الأعمال ملكًا عامًا إذا كان المؤلف متوفى منذ ...',o:['سنة واحدة','10 أعوام','50 عامًا','يومين'],a:2},
+  {q:'ما دور الروبوت في التداول المالي؟',o:['يقرر بدلًا من الشخص البالغ','يقرأ المعلومات بسرعة ويساعد على اتخاذ القرار','يسرق كلمات المرور','يغلق البورصة'],a:1},
+  {q:'أي خطوة تحافظ على سلامتك في تطبيقات التداول؟',o:['الاستثمار في أي إعلان يعد بأرباح سريعة','إعطاء كلمة المرور لأصدقائك','استخدام كلمة مرور قوية جدًا','الضغط على أي رابط غريب'],a:2}
+];
+const TF = [
+  {q:'حقوق الملكية الفكرية تحمي الأعمال المبتكرة مثل القصص والرسومات.',a:0},
+  {q:'المشاع الإبداعي أعمال لا يمكن لأي شخص استخدامها أو مشاركتها.',a:1},
+  {q:'التداول المالي الإلكتروني يعني أننا نشتري ونبيع الأسهم عبر الإنترنت.',a:0},
+  {q:'للتداول الآمن يجب استخدام أي تطبيق متاح على الإنترنت.',a:1},
+  {q:'البورصة هي بنك معرفة يتبادل فيه الأعضاء أفكارهم.',a:1},
+  {q:'تتيح البورصة المصرية للمواطنين فرصة الاستثمار في قطاعات مختلفة.',a:0}
+].map(x => ({...x,o:['✔ صح','✘ خطأ']}));
+const SORT = [
+  ['استخدام كلمة مرور قوية جدًا',0],['الضغط على رابط غريب وصلك من شخص لا تعرفه',1],
+  ['التداول عن طريق شخص بالغ',0],['تصديق إعلان يعد بأرباح سريعة',1],
+  ['إعطاء كلمة المرور لصديقك',1],['استخدام تطبيق موثوق',0],
+  ['عدم مشاركة كلمة المرور مع أحد',0],['استخدام أي تطبيق من الإنترنت',1]
+].map(x => ({q:x[0],o:['🛡️ آمن','⚠️ خطر'],a:x[1]}));
+
+const LEVELS = [
+  {e:'🔗',n:'طابق المصطلح',s:'مطابقة',run:matchGame},
+  {e:'🧠',n:'اختر الصح',s:'اختيار من متعدد',run:()=>runner('🧠 اختر الإجابة الصحيحة',shuf(QUIZ),0)},
+  {e:'✔✘',n:'صح أم خطأ',s:'اتخذ قرارك',run:()=>runner('✔✘ صح أم خطأ؟',shuf(TF),2)},
+  {e:'🛡️',n:'آمن أم خطر',s:'تصنيف',run:()=>runner('🛡️ هل التصرف آمن أم خطر؟',shuf(SORT),3)}
+];
+
+/* ===== الشاشة الرئيسية ===== */
+function menu(){
+  const all = LEVELS.every((_,i)=>finished[i]);
+  show(`<h1>📈 مغامرة البورصة</h1>
+  <p class="sub">التداول المالي — اضغط على أي أيقونة وسوف تسمع صوتها</p>
+  <div class="menu" id="m"></div>
+  ${all?'<div class="card"><div class="big">🏆</div><div class="q">أنهيت كل المستويات! مجموع نقاطك '+score+'</div></div>':''}`);
+  const m = document.getElementById('m');
+  LEVELS.forEach((L,i)=>{
+    const b = document.createElement('button');
+    b.className = 'lv' + (finished[i]?' done':'');
+    b.innerHTML = `<span class="e">${L.e}</span>${L.n}<small>${L.s}</small>`;
+    b.onclick = () => { tap(i,L.n); setTimeout(L.run,450); };
+    m.appendChild(b);
+  });
+}
+
+/* ===== لعبة المطابقة ===== */
+function matchGame(){
+  let sel = null, left = PAIRS.length;
+  show(`<h2>🔗 طابق المصطلح بتعريفه</h2>
+  <div class="prog">اضغط على مصطلح ثم على تعريفه</div>
+  <div class="card"><div class="cols"><div id="cl" class="opts"></div><div id="cr" class="opts"></div></div></div>
+  <div class="fb" id="fb"></div>`);
+  const fb = document.getElementById('fb');
+  const mk = (box,i,k,txt,spk) => {
+    const b = document.createElement('button');
+    b.className = 'o'; b.textContent = txt; b.dataset.k = k; b.dataset.i = i;
+    b.onclick = () => {
+      tap(i,spk);
+      if(sel && sel.dataset.k !== k){
+        if(sel.dataset.i === b.dataset.i){
+          okS(); score += 10; setScore();
+          sel.className = b.className = 'o gone'; sel = null; fb.textContent = 'أحسنت! 👏';
+          if(--left === 0) setTimeout(()=>end(0),900);
+        }else{
+          badS(); fb.textContent = 'ليست هذه! حاول مرة أخرى';
+          sel.classList.remove('sel'); sel = null;
+        }
+      }else{
+        if(sel) sel.classList.remove('sel');
+        sel = b; b.classList.add('sel');
+      }
+    };
+    document.getElementById(box).appendChild(b);
+  };
+  shuf(PAIRS.map((p,i)=>i)).forEach(i=>mk('cl',i,'t',PAIRS[i][0]+' '+PAIRS[i][1],PAIRS[i][1]));
+  shuf(PAIRS.map((p,i)=>i)).forEach(i=>mk('cr',i,'d',PAIRS[i][2],PAIRS[i][2]));
+  say('طابق كل مصطلح بتعريفه');
+}
+
+/* ===== محرك الأسئلة (اختيار / صح وخطأ / تصنيف) ===== */
+function runner(title,items,lv){
+  let i = 0;
+  (function next(){
+    if(i >= items.length) return end(lv);
+    const it = items[i];
+    show(`<h2>${title}</h2><div class="prog">${i+1} / ${items.length}</div>
+    <div class="card"><button class="ib say" id="rd" title="اسمع السؤال">🔈</button>
+    <div class="q">${it.q}</div>
+    <div class="opts ${it.o.length===2?'two':''}" id="o"></div></div><div class="fb" id="fb"></div>`);
+    document.getElementById('rd').onclick = () => { tone(520); say(it.q); };
+    say(it.q);
+    let locked = false;
+    const box = document.getElementById('o');
+    it.o.forEach((t,k)=>{
+      const b = document.createElement('button');
+      b.className = 'o'; b.textContent = t;
+      b.onclick = () => {
+        tone(NOTES[k%8]);
+        if(locked) return;
+        locked = true;
+        const fb = document.getElementById('fb');
+        if(k === it.a){ b.classList.add('good'); okS(); score += 10; setScore(); fb.textContent = 'إجابة صحيحة! 🎉'; say('أحسنت'); }
+        else{ b.classList.add('bad'); box.children[it.a].classList.add('good'); badS(); fb.textContent = 'الإجابة الصحيحة: ' + it.o[it.a]; say('حاول مرة أخرى'); }
+        const n = document.createElement('button');
+        n.className = 'nx'; n.textContent = i+1<items.length ? 'التالي ◀' : 'إنهاء';
+        n.onclick = () => { tone(440); i++; next(); };
+        box.parentNode.appendChild(n);
+      };
+      box.appendChild(b);
+    });
+  })();
+}
+
+/* ===== نهاية المستوى ===== */
+function end(lv){
+  finished[lv] = true; winS();
+  show(`<div class="card"><div class="big">🎉</div>
+  <div class="q">أنهيت مستوى «${LEVELS[lv].n}»</div>
+  <div class="stars">⭐⭐⭐</div>
+  <button class="nx" id="bk">القائمة الرئيسية</button></div>`);
+  say('أحسنت، أنهيت المستوى');
+  document.getElementById('bk').onclick = () => { tone(392); menu(); };
+}
+menu();
+</script>
+</body>
+</html>
